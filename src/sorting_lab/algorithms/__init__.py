@@ -14,24 +14,36 @@
 """
 
 from sorting_lab.algorithms.adaptive_heapsort import AdaptiveHeapsort
+from sorting_lab.algorithms.bitonic_sort import BitonicSort
 from sorting_lab.algorithms.heapsort import Heapsort
 from sorting_lab.algorithms.introsort import Introsort
+from sorting_lab.algorithms.pdqsort import Pdqsort
 from sorting_lab.algorithms.powersort import Powersort
+from sorting_lab.algorithms.smoothsort import Smoothsort
 from sorting_lab.algorithms.splitsort import Splitsort
+from sorting_lab.algorithms.timsort import Timsort
 from sorting_lab.registry import register
 
 # Регистрация всех алгоритмов проекта. Порядок перечисления — алфавитный.
 register(AdaptiveHeapsort())
+register(BitonicSort())
 register(Heapsort())
 register(Introsort())
+register(Pdqsort())
 register(Powersort())
+register(Smoothsort())
 register(Splitsort())
+register(Timsort())
 
 __all__ = [
     "AdaptiveHeapsort",
+    "BitonicSort",
     "Heapsort",
     "Introsort",
+    "Pdqsort",
     "Powersort",
+    "Smoothsort",
     "Splitsort",
+    "Timsort",
     "register",
 ]

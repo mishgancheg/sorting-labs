@@ -41,7 +41,14 @@
 
 ## Текущий этап
 
-Каркас создан (ноябрь 2026). Реализованы по статьям из `papers/`: heapsort
-(образец стиля), introsort, powersort, splitsort, adaptive_heapsort.
-Следующий шаг — экспериментальное сравнение алгоритмов на измерительном
-стенде (число сравнений в зависимости от размера и отсортированности входа).
+Каркас создан (ноябрь 2026). Реализованы по статьям из `papers/` девять
+алгоритмов: heapsort (образец стиля), introsort, powersort, splitsort,
+adaptive_heapsort, timsort (Auger et al. 2018, с r4-условием), pdqsort
+(Peters 2021), smoothsort (Dijkstra/Wegner гл. 9), bitonic_sort (Batcher).
+Измерительный стенд готов и включает: 14 генераторов входов с точно
+зафиксированными свойствами (`datasets/generators.py`, свойства — из статей),
+меры предсортированности Inv/Runs/Rem/Max/Block/Osc/H (`datasets/measures.py`),
+теоретические границы по теоремам статей (`bench/theory.py`), сравнительный
+прогон с выводом csv/md/png (`bench/comparison.py`) и GPU-бенчмарк
+`torch.sort` CPU vs MPS (`bench/gpu_bench.py`). Результаты прогона — в
+`results/`, сводный разбор — в `claudedocs/algorithm_analysis.md` (§8).
