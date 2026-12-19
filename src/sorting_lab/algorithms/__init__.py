@@ -17,6 +17,7 @@ from sorting_lab.algorithms.adaptive_heapsort import AdaptiveHeapsort
 from sorting_lab.algorithms.bitonic_sort import BitonicSort
 from sorting_lab.algorithms.heapsort import Heapsort
 from sorting_lab.algorithms.introsort import Introsort
+from sorting_lab.algorithms.merge_sort import MergeSort
 from sorting_lab.algorithms.pdqsort import Pdqsort
 from sorting_lab.algorithms.powersort import Powersort
 from sorting_lab.algorithms.smoothsort import Smoothsort
@@ -29,6 +30,7 @@ register(AdaptiveHeapsort())
 register(BitonicSort())
 register(Heapsort())
 register(Introsort())
+register(MergeSort())
 register(Pdqsort())
 register(Powersort())
 register(Smoothsort())
@@ -40,6 +42,7 @@ __all__ = [
     "BitonicSort",
     "Heapsort",
     "Introsort",
+    "MergeSort",
     "Pdqsort",
     "Powersort",
     "Smoothsort",

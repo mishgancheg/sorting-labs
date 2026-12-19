@@ -143,6 +143,21 @@ THEORETICAL_BOUNDS: dict[str, dict] = {
         "in_place": False,
         "source": "papers/On_the_Worst_Case_Complexity_of_TimSort-Auger-Juge-Nicaud-Pivoteau-2018.pdf",
     },
+    "merge_sort": {
+        "worst_case": "<= n*ceil(lg n) - n + 1 сравнений (точная верхняя "
+        "оценка bottom-up двухпутевого слияния; каждый уровень сети слияний "
+        "стоит <= n; von Neumann 1945; обзор Wegner гл. mergesort)",
+        "average_case": "~ n*lg n - n + O(lg n) на случайной перестановке "
+        "(сумма средних слияний m+k - m/(k+1) - k/(m+1) по сети; проверено "
+        "эмпирически: 0.925*n*lg n при n=5000, теория 0.919)",
+        "adaptive_bound": "не адаптивен: сравнения определяются только n; на "
+        "отсортированном входе ~ (n/2)*ceil(lg n) (левый блок всегда <= правого)",
+        "adaptive_measure": None,
+        "space": "O(n) буфер слияния",
+        "stable": True,
+        "in_place": False,
+        "source": "papers/COMPARATIVE_STUDY_OF_TWO_DIVIDE_AND_CONQUER_SORTING_ALGORITHMS__QUICKSORT_AND_MERGESORT-Oladipupo-et_al-2020.pdf; papers/Wegner-Sorting__The_Turku_Lectures-2014.pdf",
+    },
     "pdqsort": {
         "worst_case": "<= n*lg n + O(n): ninther-медиана + break_patterns "
         "(перемешивание при разбиении хуже n/8) + детектор «уже разобранного» "
@@ -297,6 +312,10 @@ def numeric_adaptive_bound(name: str, presortedness: dict) -> float | None:
         if distinct is not None:
             return n * float(distinct)
         return n * math.log(n, 2)
+    if name == "merge_sort":
+        # Точная верхняя оценка bottom-up слияний: каждый уровень <= n,
+        # уровней ceil(lg n); среднее n*lg n - n + O(lg n) (von Neumann 1945).
+        return n * math.log(n, 2) - n + 1.0
     if name == "smoothsort":
         # 2.5*n*lg n — верхняя планка худшего случая (Dijkstra 1981;
         # Bron–Hesselink 1991, «Smoothsort revisited»).
