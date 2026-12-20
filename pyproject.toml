@@ -18,6 +18,7 @@ dependencies = [
     "numpy>=1.26",
     # matplotlib — построение графиков по результатам измерений
     "matplotlib>=3.8",
+    "pandas",
 ]
 
 [project.optional-dependencies]

@@ -144,14 +144,12 @@ THEORETICAL_BOUNDS: dict[str, dict] = {
         "source": "papers/On_the_Worst_Case_Complexity_of_TimSort-Auger-Juge-Nicaud-Pivoteau-2018.pdf",
     },
     "merge_sort": {
-        "worst_case": "<= n*ceil(lg n) - n + 1 сравнений (точная верхняя "
-        "оценка bottom-up двухпутевого слияния; каждый уровень сети слияний "
-        "стоит <= n; von Neumann 1945; обзор Wegner гл. mergesort)",
-        "average_case": "~ n*lg n - n + O(lg n) на случайной перестановке "
-        "(сумма средних слияний m+k - m/(k+1) - k/(m+1) по сети; проверено "
-        "эмпирически: 0.925*n*lg n при n=5000, теория 0.919)",
-        "adaptive_bound": "не адаптивен: сравнения определяются только n; на "
-        "отсортированном входе ~ (n/2)*ceil(lg n) (левый блок всегда <= правого)",
+        "worst_case": "сумма L + R - 1 по слияниям блоков длины L и R; "
+        "при n = 2^k равна n*lg n - n + 1",
+        "average_case": "сумма L + R - L/(R+1) - R/(L+1) по слияниям "
+        "на случайной перестановке различных ключей",
+        "adaptive_bound": "расписание слияний зависит только от n; на "
+        "отсортированном входе число сравнений равно сумме длин левых блоков",
         "adaptive_measure": None,
         "space": "O(n) буфер слияния",
         "stable": True,
@@ -313,9 +311,16 @@ def numeric_adaptive_bound(name: str, presortedness: dict) -> float | None:
             return n * float(distinct)
         return n * math.log(n, 2)
     if name == "merge_sort":
-        # Точная верхняя оценка bottom-up слияний: каждый уровень <= n,
-        # уровней ceil(lg n); среднее n*lg n - n + O(lg n) (von Neumann 1945).
-        return n * math.log(n, 2) - n + 1.0
+        # На каждом проходе сливаются полные пары и, возможно, неполная пара.
+        comparisons = 0
+        width = 1
+        while width < n:
+            pairs, tail = divmod(n, 2 * width)
+            comparisons += pairs * (2 * width - 1)
+            if tail > width:
+                comparisons += tail - 1
+            width *= 2
+        return float(comparisons)
     if name == "smoothsort":
         # 2.5*n*lg n — верхняя планка худшего случая (Dijkstra 1981;
         # Bron–Hesselink 1991, «Smoothsort revisited»).

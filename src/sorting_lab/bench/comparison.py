@@ -84,11 +84,13 @@ _COLUMNS = [
     "correct",
 ]
 
+_COMPARISON_SIZES = (100, 1000, 40000)
+
 
 def run_comparison(
     algorithms: Sequence[str] | None = None,
     dataset_factories: list[tuple[str, Callable[[int, int], list]]] | None = None,
-    sizes: Sequence[int] = (100, 1000, 4000),
+    sizes: Sequence[int] = _COMPARISON_SIZES,
     repeats: int = 5,
     seed: int = 42,
 ) -> pd.DataFrame:
@@ -288,9 +290,8 @@ def save_results(df: pd.DataFrame, out_dir: str = "results") -> str:
 
 
 #: Список размеров для исследования масштабируемости (по умолчанию).
-#: Объёмы ×10 к старым значениям стенда: 500 … 64000 — на таких n в
-#: логарифмических осях степенные законы становятся прямыми (наклон = степень).
-_SCALING_SIZES = [500, 1000, 2000, 4000, 8000, 16000, 32000, 64000]
+#: Размеры 500 … 64000 охватывают прежний объём 4000 и увеличенный 40000.
+_SCALING_SIZES = [500, 1000, 2000, 4000, 8000, 16000, 32000, 40000, 64000]
 
 #: Генераторы по умолчанию для run_scaling: нейтральный случай + адаптивно
 #: значимые входы (отсортированный, zigzag и organpipe из статей Levcopoulos–
@@ -452,6 +453,8 @@ def run_scaling(
                         result = measure(algorithm, data, dataset_name, presortedness=ps)
                     finally:
                         gc.enable()
+                    if not result.correct:
+                        raise ValueError(f"{name}: неверный результат на {dataset_name}, n={n}")
                     times.append(result.elapsed_seconds)
                     if first is None:
                         first = result
@@ -513,15 +516,12 @@ def plot_scaling(df: pd.DataFrame, out_dir: str = "results") -> list[str]:
       пунктирные серые референсы n·lg n и n². В log-log-осях степенные законы
       — прямые, наклон равен степени (n·lg n ≈ прямая с наклоном ~1; n² —
       с наклоном 2): это главный график «закона степени» для отчёта;
-    - ``scaling_ratio.png`` — X = n (лог-шкала), Y = comparisons / (n·lg n)
-      (ЛИНЕЙНАЯ ось): «эффективность» алгоритма в единицах n·lg n — видны
+    - ``scaling_ratio.png`` — X = n, Y = comparisons / (n·lg n), обе оси
+      логарифмические: «эффективность» алгоритма в единицах n·lg n — видны
       КОНСТАНТЫ алгоритмов и их сближение с теоретическими планками;
-    - ``steps.png`` — ступенчатое поведение алгоритмов: (a) bitonic_sort на
-      диапазоне n = 900…1200 (СТУПЕНЬКА при n = 1024: паддинг сети до
-      2^ceil(lg n) скачет с 2^10 до 2^11, сравнения ×~2.35); (b) timsort и
-      heapsort на размерах 1000…16000 в координатах comparisons/(n·lg n) —
-      слабые ступени от дискретной структуры (minrun timsort, уровни куч
-      ⌊lg n⌋).
+    - ``steps.png`` — сравнения битонной сортировки и Merge Sort вблизи
+      границы n = 1024. Показаны добивка сети до степени двойки и появление
+      дополнительного прохода слияния на возрастающем входе.
 
     Возвращает список путей к созданным PNG.
     """
@@ -603,6 +603,7 @@ def plot_scaling(df: pd.DataFrame, out_dir: str = "results") -> list[str]:
         ax.set_xlabel("Размер входа n (лог)")
         ax.set_ylabel("comparisons / (n·lg n)")
         ax.set_xscale("log")
+        ax.set_yscale("log")
         ax.grid(True, alpha=0.3)
         ax.legend(fontsize=6.5, loc="best", ncol=2, framealpha=0.85)
     for ax in axes.flat[len(datasets):]:
@@ -618,7 +619,7 @@ def plot_scaling(df: pd.DataFrame, out_dir: str = "results") -> list[str]:
     paths.append(ratio_path)
 
     # -- 3. steps.png: ступеньки алгоритмов ----------------------------------
-    fig, (ax_bitonic, ax_weak) = plt.subplots(1, 2, figsize=(12, 4.6))
+    fig, (ax_bitonic, ax_merge) = plt.subplots(1, 2, figsize=(12, 4.6))
 
     # (a) bitonic: замер честный, по каждому n в диапазоне 900..1200.
     ns, counts = _bitonic_step_counts(900, 1200)
@@ -640,40 +641,30 @@ def plot_scaling(df: pd.DataFrame, out_dir: str = "results") -> list[str]:
     )
     if step_n is not None:
         ax_bitonic.axvline(step_n, color="red", linestyle=":", linewidth=1, alpha=0.7)
-    ax_bitonic.set_title("Битонная сортировка: ступенька паддинга при n = 1024", fontsize=11)
+    ax_bitonic.set_title("Битонная сортировка на случайных входах", fontsize=11)
     ax_bitonic.set_xlabel("Размер входа n")
     ax_bitonic.set_ylabel("Сравнения")
     ax_bitonic.grid(True, alpha=0.3)
 
-    # (b) timsort + heapsort: comparisons/(n·lg n) на 9 размерах 1000..16000.
-    weak_sizes = [1000, 1500, 2000, 3000, 4000, 6000, 8000, 12000, 16000]
-    weak_found = False
-    for algorithm_name, color in (("timsort", "tab:green"), ("heapsort", "tab:orange")):
-        sub = df[(df["algorithm"] == algorithm_name) & (df["dataset"] == "random_uniform")]
-        sub = sub[sub["n"].isin(weak_sizes)].sort_values("n")
-        if sub.empty:
-            continue
-        weak_found = True
-        ax_weak.plot(
-            sub["n"],
-            sub["comparisons_per_nlogn"],
-            marker="o",
-            markersize=5,
-            linewidth=1.4,
-            color=color,
-            label=algorithm_name,
-        )
-    ax_weak.set_title("Слабые ступени: timsort (minrun 32..64) и heapsort (уровни куч ⌊lg n⌋)", fontsize=11)
-    ax_weak.set_xlabel("Размер входа n")
-    ax_weak.set_ylabel("comparisons / (n·lg n)")
-    ax_weak.grid(True, alpha=0.3)
-    if weak_found:
-        ax_weak.legend(fontsize=9)
-    else:
-        ax_weak.text(
-            0.5, 0.5, "нет данных timsort/heapsort\nна размерах 1000..16000",
-            transform=ax_weak.transAxes, ha="center", va="center", fontsize=9, color="gray",
-        )
+    merge_sort = get_algorithm("merge_sort")
+    merge_sizes = range(1000, 1051)
+    merge_counts = [
+        measure(merge_sort, list(range(n)), "sorted_ascending", count_moves=False).comparisons
+        for n in merge_sizes
+    ]
+    ax_merge.plot(merge_sizes, merge_counts, linewidth=1.0, color="tab:green")
+    ax_merge.axvline(1025, color="red", linestyle=":", linewidth=1, alpha=0.7)
+    ax_merge.annotate(
+        "Дополнительное слияние\nпри n = 1025",
+        xy=(1025, merge_counts[1025 - merge_sizes.start]),
+        xytext=(1003, 5600),
+        fontsize=9,
+        arrowprops=dict(arrowstyle="->", color="black"),
+    )
+    ax_merge.set_title("Merge Sort на возрастающих входах", fontsize=11)
+    ax_merge.set_xlabel("Размер входа n")
+    ax_merge.set_ylabel("Сравнения")
+    ax_merge.grid(True, alpha=0.3)
     fig.suptitle("Ступенчатое поведение алгоритмов", fontsize=13)
     fig.tight_layout(rect=(0, 0, 1, 0.95))
     steps_path = os.path.join(out_dir, "steps.png")
@@ -699,7 +690,7 @@ def main() -> None:
     (три фигуры: log-log, эффективность, ступеньки) и scaling.csv в out_dir.
     """
     parser = argparse.ArgumentParser(description="Сравнительный стенд алгоритмов сортировки")
-    parser.add_argument("--sizes", default="100,1000,4000", help="Размеры входов через запятую")
+    parser.add_argument("--sizes", help="Размеры входов через запятую")
     parser.add_argument("--repeats", type=int, default=3, help="Число прогонов на тройку")
     parser.add_argument("--out", default="results", help="Каталог для результатов")
     parser.add_argument("--algorithms", default="", help="Имена алгоритмов через запятую (пусто = все)")
@@ -710,11 +701,17 @@ def main() -> None:
         help="Режим масштабируемости: run_scaling + plot_scaling (fig. log-log, ratio, steps)",
     )
     args = parser.parse_args()
+    try:
+        sizes = [int(v) for v in args.sizes.split(",") if v.strip()] if args.sizes else None
+    except ValueError:
+        parser.error("--sizes должен содержать целые числа через запятую")
+    min_size = 2 if args.scaling else 1
+    if sizes is not None and (not sizes or any(n < min_size for n in sizes)):
+        parser.error(f"--sizes должен содержать размеры от {min_size}")
 
     if args.scaling:
         algorithms = [v.strip() for v in args.algorithms.split(",") if v.strip()] or None
         generators = [v.strip() for v in args.generators.split(",") if v.strip()] or None
-        sizes = [int(v) for v in args.sizes.split(",") if v.strip()] or None
         df = run_scaling(algorithms, generators, sizes=sizes, repeats=args.repeats)
         csv_path = os.path.join(args.out, "scaling.csv")
         os.makedirs(args.out, exist_ok=True)
@@ -724,7 +721,6 @@ def main() -> None:
             print(f"Сохранено: {path}")
         return
 
-    sizes = [int(v) for v in args.sizes.split(",") if v.strip()]
     algorithms = [v.strip() for v in args.algorithms.split(",") if v.strip()] or None
 
     dataset_factories = None
@@ -732,7 +728,9 @@ def main() -> None:
         wanted = {v.strip() for v in args.generators.split(",") if v.strip()}
         dataset_factories = [(name, fn) for name, fn in _all_generators() if name in wanted]
 
-    df = run_comparison(algorithms, dataset_factories, sizes=sizes, repeats=args.repeats)
+    df = run_comparison(
+        algorithms, dataset_factories, sizes=sizes or _COMPARISON_SIZES, repeats=args.repeats
+    )
     csv_path = save_results(df, args.out)
     print(f"Сохранено: {csv_path}")
 
