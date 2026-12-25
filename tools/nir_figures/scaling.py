@@ -257,7 +257,7 @@ def build_summary_figure(regular: pd.DataFrame, *, ratio: bool = False,
              fontsize=11.0 if not slide else 11.5, fontweight="bold")
     fig.text(0.02, 0.905 if not slide else 0.865,
              "Состав: Powersort, TimSort, Pdqsort + контроль (merge_sort; introsort — "
-             "для трубы и Массера). Размер 40 000 не показан.",
+             "для трубы и Массера).",
              fontsize=6.8 if not slide else 7.6, color="#555555")
     fig.text(0.02, 0.012,
              "Сетка размеров: 500·2^j, j = 0…7 (m/n = 1,024 в каждой точке). "
@@ -444,7 +444,7 @@ def _family_page(regular: pd.DataFrame, *, metric: str, dataset: str) -> Figure:
              "совпадающие",
              fontsize=6.8, color="#555555")
     fig.text(0.03, 0.860,
-             "ряды — одна линия с общими участниками. Размер 40 000 не показан.",
+             "ряды — одна линия с общими участниками.",
              fontsize=6.8, color="#555555")
     _add_values_table(fig, regular, dataset=dataset, metric=metric)
     return fig
@@ -544,7 +544,7 @@ def build_all_ten_page(regular: pd.DataFrame, *, metric: str) -> Figure:
              fontsize=10.0, fontweight="bold")
     fig.text(0.03, 0.90,
              "Справочная страница для проверки (не для НИР): в одной панели "
-             "намеренно все десять кривых. Размер 40 000 не показан.",
+             "намеренно все десять кривых.",
              fontsize=6.8, color="#555555")
     return fig
 
