@@ -2,7 +2,7 @@
 # Установка в режиме разработки (пакет доступен для импорта, изменения видны сразу):
 #   .venv/Scripts/python.exe -m pip install -e ".[dev]"
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -10,9 +10,20 @@ name = "sorting-lab"
 version = "0.1.0"
 description = "Фреймворк для исследования современных алгоритмов сортировки (вузовская НИР, группа КМБО-04-23)"
 readme = "README.md"
-# Лицензия MIT — файл LICENSE в корне проекта.
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
+authors = [
+    { name = "Михаил Макаров" },
+    { name = "Иван Адамович" },
+]
+keywords = ["sorting", "algorithms", "benchmark", "presortedness"]
+classifiers = [
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering",
+]
 dependencies = [
     # numpy — быстрые массивы и генерация распределений для больших наборов данных
     "numpy>=1.26",
@@ -26,6 +37,11 @@ dev = [
     # pytest — запуск тестов: .venv/Scripts/python.exe -m pytest
     "pytest>=8.0",
 ]
+gpu = ["torch"]
+
+[project.urls]
+Repository = "https://github.com/mishgancheg/sorting-labs"
+Issues = "https://github.com/mishgancheg/sorting-labs/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]

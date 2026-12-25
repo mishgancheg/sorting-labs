@@ -24,12 +24,38 @@
 
 Научные статьи, по которым пишутся реализации, лежат в каталоге `papers/`.
 
-## Установка
+## Установка библиотеки
 
-Требуется Python 3.12 или новее. Из корня проекта:
+Требуется Python 3.12 или новее. После публикации первого релиза на PyPI:
 
+```sh
+python -m pip install sorting-lab
 ```
-.venv\Scripts\python.exe -m pip install -e ".[dev]"
+
+Для установки из открытого репозитория понадобится Git:
+
+```sh
+python -m pip install "sorting-lab @ git+https://github.com/mishgancheg/sorting-labs.git"
+```
+
+```python
+from sorting_lab import get_algorithm
+from sorting_lab.datasets.generators import GENERATORS
+
+data = GENERATORS["rotated_sorted"](12, r=3)
+get_algorithm("merge_sort").sort(data)
+print(data)  # [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+```
+
+Для стенда на PyTorch установите дополнение `sorting-lab[gpu]`.
+
+## Установка для разработки
+
+Склонируйте репозиторий. Из его корня в PowerShell создайте окружение и установите пакет:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 ```
 
 Команда установит пакет в режиме разработки (изменения кода видны сразу,
@@ -67,11 +93,11 @@ py run.py demo
 .venv\Scripts\python.exe -m sorting_lab.bench.comparison --scaling --repeats 1 --out .\my-scaling-results
 ```
 
-[Отчёт научному руководителю](claudedocs/phase3_report.md) · [Материалы для письма](email_package/)
+[Отчёт научному руководителю](https://github.com/mishgancheg/sorting-labs/blob/main/claudedocs/phase3_report.md) · [Материалы для письма](https://github.com/mishgancheg/sorting-labs/tree/main/email_package)
 
 Статья разбирает пять сортировок и показывает, как число сравнений меняется
 с размером входа, числом инверсий и длинами упорядоченных серий.
-[Статья, методика и результаты](claudedocs/sorting-experiment.md)
+[Статья, методика и результаты](https://github.com/mishgancheg/sorting-labs/blob/main/claudedocs/sorting-experiment.md)
 
 Команда повторно строит графики и выгружает исходные измерения в CSV.
 
