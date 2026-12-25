@@ -28,12 +28,23 @@ def read_scaling(path: str | Path) -> pd.DataFrame:
     """Прочитать results/scaling.csv и проверить полную сетку 540 строк.
 
     Проверки (ТЗ §4.2):
-    - 540 строк, отсутствие дублей по ключу (algorithm, dataset, n);
+    - 540 строк исходных десяти реализаций, отсутствие дублей по ключу
+      (algorithm, dataset, n);
     - regular — 480 строк на сетке GRID, extra — 60 строк с n = 40 000;
     - у каждой из 60 пар «алгоритм × семейство» ровно размеры GRID;
     - q = comparisons/(n·lg n) совпадает с колонкой comparisons_per_nlogn.
+
+    Обновление (ТЗ_сортировки §5.3): в scaling.csv добавлены 54 строки
+    powersort_4way — функция фильтрует исходные 10 алгоритмов, поэтому
+    работает с расширенной таблицей 594 строк. Исходная версия 540 строк
+    сохранена в results/scaling_original540.csv (для строгой сверки SHA-256).
     """
     raw = pd.read_csv(Path(path), encoding="utf-8-sig")
+    _ORIGINAL_TEN = (
+        "adaptive_heapsort bitonic_sort heapsort introsort merge_sort "
+        "pdqsort powersort smoothsort splitsort timsort"
+    ).split()
+    raw = raw.loc[raw["algorithm"].isin(_ORIGINAL_TEN)].copy()
     assert len(raw) == 540, f"scaling.csv: ожидалось 540 строк, получено {len(raw)}"
     assert not raw.duplicated(KEY).any(), "scaling.csv: дубли ключей (algorithm, dataset, n)"
     regular = raw.loc[raw["n"].isin(GRID)].copy().sort_values(KEY)
@@ -52,8 +63,13 @@ def read_scaling(path: str | Path) -> pd.DataFrame:
 
 
 def read_extra(path: str | Path) -> pd.DataFrame:
-    """Строки scaling.csv с n = 40 000 (60 шт.; на сводках не рисуются)."""
+    """Строки scaling.csv с n = 40 000 (60 исходных; на сводках не рисуются)."""
     raw = pd.read_csv(Path(path), encoding="utf-8-sig")
+    _ORIGINAL_TEN = (
+        "adaptive_heapsort bitonic_sort heapsort introsort merge_sort "
+        "pdqsort powersort smoothsort splitsort timsort"
+    ).split()
+    raw = raw.loc[raw["algorithm"].isin(_ORIGINAL_TEN)].copy()
     extra = raw.loc[raw["n"].eq(EXTRA_N)].copy()
     assert len(extra) == 60, f"extra: ожидалось 60 строк, получено {len(extra)}"
     return extra
