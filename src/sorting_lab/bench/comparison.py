@@ -506,22 +506,146 @@ def _bitonic_step_counts(n_from: int, n_to: int) -> tuple[list[int], list[int]]:
     return ns, counts
 
 
+#: Подписи алгоритмов на рисунках масштабируемости (служебное имя → подпись).
+_SCALING_LABELS = {
+    "powersort": "Powersort",
+    "timsort": "TimSort",
+    "pdqsort": "Pdqsort",
+    "bitonic_sort": "Bitonic Sort",
+    "heapsort": "Heapsort",
+    "merge_sort": "Merge sort",
+    "smoothsort": "Smoothsort",
+    "splitsort": "Splitsort",
+    "introsort": "Introsort",
+    "adaptive_heapsort": "Adaptive Heapsort",
+}
+
+#: Фирменные цвета и маркеры (ТЗ научрука): Powersort #2455A4, TimSort #7748A6,
+#: Pdqsort #B45113, четырёхпутевой/битонный бирюзовый #00786B; классические —
+#: различимые цвета палитры tab10/tab20 и РАЗНЫЕ маркеры (линии различимы даже
+#: в ч/б печати). Порядок словаря — приоритет: в слитой группе линия красится
+#: стилем первого участника (как CURVE_STYLES в пакете tools/nir_figures).
+_SCALING_STYLES = {
+    "powersort": dict(color="#2455A4", marker="o"),
+    "timsort": dict(color="#7748A6", marker="s"),
+    "pdqsort": dict(color="#B45113", marker="^"),
+    "bitonic_sort": dict(color="#00786B", marker="P"),
+    "heapsort": dict(color="#D62728", marker="X"),
+    "merge_sort": dict(color="#2CA02C", marker="v"),
+    "smoothsort": dict(color="#E377C2", marker="D"),
+    "splitsort": dict(color="#8C564B", marker="p"),
+    "introsort": dict(color="#17BECF", marker="h"),
+    "adaptive_heapsort": dict(color="#BCBD22", marker="*"),
+}
+
+#: Резервные маркеры/цвета для алгоритмов вне _SCALING_STYLES (таблица
+#: run_scaling может запускаться на расширенном реестре).
+_SCALING_FALLBACK_MARKERS = ["o", "s", "^", "D", "v", "P", "X", "p", "h", "*"]
+_SCALING_FALLBACK_COLORS = [
+    "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
+    "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf",
+]
+
+
+def _scaling_style(algorithm_name: str) -> dict:
+    """Стиль линии алгоритма: фирменный или резервный (детерминированный)."""
+    if algorithm_name in _SCALING_STYLES:
+        return dict(_SCALING_STYLES[algorithm_name])
+    idx = abs(hash(algorithm_name)) % len(_SCALING_FALLBACK_MARKERS)
+    return dict(
+        color=_SCALING_FALLBACK_COLORS[idx], marker=_SCALING_FALLBACK_MARKERS[idx]
+    )
+
+
+def _rows_identical(u: list[float], v: list[float]) -> bool:
+    """Равенство Y-векторов с относительной разностью < 1e-9 (NaN ≠ anything).
+
+    Точки сравниваются попарно: |a − b| ≤ 1e-9·max(|a|,|b|); нулевые точки
+    требуют точного равенства. Это порог ТОЧНОГО совпадения (как _equal_groups
+    в tools/nir_figures/scaling.py), а не «похожести <1 %».
+    """
+    if len(u) != len(v):
+        return False
+    for a, b in zip(u, v):
+        if math.isnan(a) or math.isnan(b):
+            return False
+        scale = max(abs(a), abs(b))
+        if scale > 0.0:
+            if abs(a - b) > 1e-9 * scale:
+                return False
+        elif a != b:
+            return False
+    return True
+
+
+def _merge_identical_rows(sub: pd.DataFrame, ycol: str) -> list[tuple[list[str], list[float], list[float]]]:
+    """Сгруппировать алгоритмы панели по ИДЕНТИЧНЫМ Y-векторам (слияние рядов).
+
+    Для каждой панели сравниваются Y-векторы алгоритмов по всем размерам n;
+    совпадающие (относительная разность < 1e-9) ведем ОДНОЙ линией с подписью
+    «A = B = C» — приём пакета tools/nir_figures (классы совпадения рядов).
+    Возвращает список групп (имена алгоритмов, n, Y) в стабильном порядке:
+    группы — по первому участнику в приоритете _SCALING_STYLES, участники —
+    в том же приоритете. На таблице из двух РАЗНЫХ алгоритмов ничего не
+    сливается (две отдельные группы).
+    """
+    piv = sub.pivot_table(index="n", columns="algorithm", values=ycol).sort_index()
+    algs = list(piv.columns)
+    # Стабильный порядок: сначала известные (в приоритете _SCALING_STYLES),
+    # затем прочие — чтобы цвет/маркер линии группы были детерминированы.
+    algs.sort(key=lambda a: (a not in _SCALING_STYLES, list(_SCALING_STYLES).index(a) if a in _SCALING_STYLES else 0, a))
+    vecs: dict[str, list[float]] = {
+        a: [float(v) for v in piv[a]] for a in piv.columns
+    }
+    ns = [float(v) for v in piv.index]
+    parent = {a: a for a in algs}
+
+    def find(x: str) -> str:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for i in range(len(algs)):
+        for j in range(i + 1, len(algs)):
+            if _rows_identical(vecs[algs[i]], vecs[algs[j]]):
+                ra, rb = find(algs[i]), find(algs[j])
+                if ra != rb:
+                    parent[rb] = ra
+    groups: dict[str, list[str]] = {}
+    for a in algs:
+        groups.setdefault(find(a), []).append(a)
+    ordered = sorted(groups.values(), key=lambda members: algs.index(members[0]))
+    return [(members, ns, vecs[members[0]]) for members in ordered]
+
+
+def _group_label(members: list[str]) -> str:
+    """Подпись группы: «TimSort = Powersort» (красивые имена, порядок как в группе)."""
+    return " = ".join(_SCALING_LABELS.get(a, a) for a in members)
+
+
 def plot_scaling(df: pd.DataFrame, out_dir: str = "results") -> list[str]:
     """Построить три figures масштабируемости из таблицы :func:`run_scaling`.
 
     Файлы (в ``out_dir``):
 
-    - ``scaling_loglog.png`` —subplot на каждый генератор; обе оси
-      ЛОГАРИФМИЧЕСКИЕ (log-log), X = n, Y = comparisons; линия на алгоритм;
-      пунктирные серые референсы n·lg n и n². В log-log-осях степенные законы
-      — прямые, наклон равен степени (n·lg n ≈ прямая с наклоном ~1; n² —
-      с наклоном 2): это главный график «закона степени» для отчёта;
+    - ``scaling_loglog.png`` — subplot на каждый генератор; обе оси
+      ЛОГАРИФМИЧЕСКИЕ (log-log), X = n, Y = comparisons; пунктирные серые
+      референсы n·lg n и n². В log-log-осях степенные законы — прямые,
+      наклон равен степени (n·lg n ≈ прямая с наклоном ~1; n² — с наклоном 2);
     - ``scaling_ratio.png`` — X = n, Y = comparisons / (n·lg n), обе оси
-      логарифмические: «эффективность» алгоритма в единицах n·lg n — видны
-      КОНСТАНТЫ алгоритмов и их сближение с теоретическими планками;
+      логарифмические: «эффективность» алгоритма в единицах n·lg n;
     - ``steps.png`` — сравнения битонной сортировки и Merge Sort вблизи
       границы n = 1024. Показаны добивка сети до степени двойки и появление
       дополнительного прохода слияния на возрастающем входе.
+
+    Идентичные ряды СЛИВАЮТСЯ в одну линию: для каждой панели Y-векторы
+    алгоритмов сравниваются по всем размерам (относительная разность < 1e-9 —
+    совпадают), совпадающие рисуются одной линией с подписью «TimSort =
+    Powersort» (приём пакета tools/nir_figures). Фирменные цвета и разные
+    маркеры — по ТЗ научрука (_SCALING_STYLES). Легенда — ОДНА внешняя под
+    всеми панелями (fig.legend, loc='lower center'), записей ровно столько,
+    сколько РАЗЛИЧИВЫХ линий после слияния; легенды внутри панелей нет.
 
     Возвращает список путей к созданным PNG.
     """
@@ -535,51 +659,90 @@ def plot_scaling(df: pd.DataFrame, out_dir: str = "results") -> list[str]:
 
     datasets = list(dict.fromkeys(df["dataset"]))
 
+    def _draw_panel_lines(ax, lines, y_is_ratio: bool) -> None:
+        """Нарисовать слитые линии панели; вернуть ничего (легенда внешняя)."""
+        for members, ns_panel, ys in lines:
+            style = _scaling_style(members[0])
+            ax.plot(
+                ns_panel,
+                ys,
+                color=style["color"],
+                marker=style["marker"],
+                markersize=5.5,
+                linewidth=2.0,
+                markeredgecolor="white",
+                markeredgewidth=0.6,
+                alpha=0.95,
+            )
+
+    def _collect_legend(legend_handles: dict, lines) -> None:
+        """Добавить записи внешней легенды (дедупликация по подписи линии)."""
+        for members, _ns, _ys in lines:
+            label = _group_label(members)
+            if label not in legend_handles:
+                style = _scaling_style(members[0])
+                legend_handles[label] = plt.Line2D(
+                    [], [],
+                    color=style["color"],
+                    marker=style["marker"],
+                    linewidth=2.0,
+                    markersize=5.5,
+                    markeredgecolor="white",
+                    markeredgewidth=0.6,
+                )
+
     # -- 1. scaling_loglog.png: log-log, Y = comparisons ---------------------
     ncols = min(3, max(1, len(datasets)))
     nrows = max(1, math.ceil(len(datasets) / ncols))
     fig, axes = plt.subplots(nrows, ncols, figsize=(5.4 * ncols, 4.2 * nrows), squeeze=False)
+    legend_handles: dict[str, object] = {}
+    panel_line_counts: list[int] = []
     for ax, dataset_name in zip(axes.flat, datasets):
         sub = df[df["dataset"] == dataset_name]
-        for algorithm_name, group in sub.groupby("algorithm"):
-            group = group.sort_values("n")
-            ax.plot(
-                group["n"],
-                group["comparisons"],
-                marker="o",
-                markersize=3,
-                linewidth=1.2,
-                label=algorithm_name,
-            )
+        lines = _merge_identical_rows(sub, "comparisons")
+        panel_line_counts.append(len(lines))
+        _draw_panel_lines(ax, lines, y_is_ratio=False)
+        _collect_legend(legend_handles, lines)
         # Референсные степенные законы в log-log-осях: n·lg n — прямая с
         # наклоном ~1 (кривая проведена точно по формуле), n² — наклон 2.
         n_min = int(df["n"].min())
         n_max = int(df["n"].max())
         n_ref = pd.Series([n_min, n_max])
-        ax.plot(n_ref, n_ref * _lg_series(n_ref), linestyle="--", color="gray", linewidth=1)
-        ax.plot(n_ref, n_ref**2, linestyle="--", color="gray", linewidth=1, alpha=0.6)
-        ax.set_title(f"Вход: {dataset_name}", fontsize=11)
-        ax.set_xlabel("Размер входа n (лог)")
-        ax.set_ylabel("Сравнения (лог)")
+        ax.plot(n_ref, n_ref * _lg_series(n_ref), linestyle="--", color="gray", linewidth=1.2)
+        ax.plot(n_ref, n_ref**2, linestyle="--", color="gray", linewidth=1.2, alpha=0.6)
+        ax.set_title(f"Вход: {dataset_name}", fontsize=12.5)
+        ax.set_xlabel("Размер входа n (лог)", fontsize=11.5)
+        ax.set_ylabel("Сравнения (лог)", fontsize=11.5)
+        ax.tick_params(labelsize=10.5)
         ax.set_xscale("log")
         ax.set_yscale("log")
         ax.grid(True, which="both", alpha=0.3)
-        ax.legend(fontsize=6.5, loc="upper left", ncol=2, framealpha=0.85)
     for ax in axes.flat[len(datasets):]:
         ax.set_visible(False)
-    # Подписи референсов — пустыми линиями в legend последнего subplot'а
-    # (одна общая легенда для всех subplots).
-    if datasets:
-        last_ax = axes.flat[len(datasets) - 1]
-        handles, labels = last_ax.get_legend_handles_labels()
-        handles += [
-            plt.Line2D([], [], linestyle="--", color="gray", linewidth=1),
-            plt.Line2D([], [], linestyle="--", color="gray", linewidth=1, alpha=0.6),
-        ]
-        labels += ["n·lg n (референс)", "n² (референс)"]
-        last_ax.legend(handles, labels, fontsize=6.5, loc="upper left", ncol=2, framealpha=0.85)
-    fig.suptitle("Масштабируемость: сравнения в log-log-осях (наклон = степень закона)", fontsize=13)
-    fig.tight_layout(rect=(0, 0, 1, 0.97))
+    # Легенда референсов — к общей внешней легенде.
+    legend_handles["n·lg n (референс)"] = plt.Line2D(
+        [], [], linestyle="--", color="gray", linewidth=1.2
+    )
+    legend_handles["n² (референс)"] = plt.Line2D(
+        [], [], linestyle="--", color="gray", linewidth=1.2, alpha=0.6
+    )
+    fig.suptitle(
+        "Масштабируемость: сравнения в log-log-осях (наклон = степень закона)",
+        fontsize=14,
+        y=0.985,
+    )
+    # Место снизу — под ВНЕШНЮЮ общую легенду (в панелях легенды нет).
+    fig.subplots_adjust(left=0.06, right=0.985, top=0.88, bottom=0.16,
+                        wspace=0.24, hspace=0.36)
+    handles = list(legend_handles.values())
+    labels = list(legend_handles.keys())
+    if handles:
+        fig.legend(
+            handles, labels,
+            loc="lower center", ncol=5, fontsize=9.5, frameon=False,
+            handlelength=2.4, columnspacing=1.6, handletextpad=0.8,
+            bbox_to_anchor=(0.5, 0.015),
+        )
     loglog_path = os.path.join(out_dir, "scaling_loglog.png")
     fig.savefig(loglog_path, dpi=150)
     plt.close(fig)
@@ -587,32 +750,37 @@ def plot_scaling(df: pd.DataFrame, out_dir: str = "results") -> list[str]:
 
     # -- 2. scaling_ratio.png: Y = comparisons / (n·lg n), X = n (лог) -------
     fig, axes = plt.subplots(nrows, ncols, figsize=(5.4 * ncols, 4.2 * nrows), squeeze=False)
+    legend_handles = {}
     for ax, dataset_name in zip(axes.flat, datasets):
         sub = df[(df["dataset"] == dataset_name)]
-        for algorithm_name, group in sub.groupby("algorithm"):
-            group = group.sort_values("n")
-            ax.plot(
-                group["n"],
-                group["comparisons_per_nlogn"],
-                marker="o",
-                markersize=3,
-                linewidth=1.2,
-                label=algorithm_name,
-            )
-        ax.set_title(f"Вход: {dataset_name}", fontsize=11)
-        ax.set_xlabel("Размер входа n (лог)")
-        ax.set_ylabel("comparisons / (n·lg n)")
+        lines = _merge_identical_rows(sub, "comparisons_per_nlogn")
+        _draw_panel_lines(ax, lines, y_is_ratio=True)
+        _collect_legend(legend_handles, lines)
+        ax.set_title(f"Вход: {dataset_name}", fontsize=12.5)
+        ax.set_xlabel("Размер входа n (лог)", fontsize=11.5)
+        ax.set_ylabel("comparisons / (n·lg n)", fontsize=11.5)
+        ax.tick_params(labelsize=10.5)
         ax.set_xscale("log")
         ax.set_yscale("log")
         ax.grid(True, alpha=0.3)
-        ax.legend(fontsize=6.5, loc="best", ncol=2, framealpha=0.85)
     for ax in axes.flat[len(datasets):]:
         ax.set_visible(False)
     fig.suptitle(
         "Эффективность в единицах n·lg n: постоянные алгоритмов и сближение с теорией",
-        fontsize=13,
+        fontsize=14,
+        y=0.985,
     )
-    fig.tight_layout(rect=(0, 0, 1, 0.97))
+    fig.subplots_adjust(left=0.06, right=0.985, top=0.88, bottom=0.16,
+                        wspace=0.24, hspace=0.36)
+    handles = list(legend_handles.values())
+    labels = list(legend_handles.keys())
+    if handles:
+        fig.legend(
+            handles, labels,
+            loc="lower center", ncol=5, fontsize=9.5, frameon=False,
+            handlelength=2.4, columnspacing=1.6, handletextpad=0.8,
+            bbox_to_anchor=(0.5, 0.015),
+        )
     ratio_path = os.path.join(out_dir, "scaling_ratio.png")
     fig.savefig(ratio_path, dpi=150)
     plt.close(fig)
@@ -623,7 +791,7 @@ def plot_scaling(df: pd.DataFrame, out_dir: str = "results") -> list[str]:
 
     # (a) bitonic: замер честный, по каждому n в диапазоне 900..1200.
     ns, counts = _bitonic_step_counts(900, 1200)
-    ax_bitonic.plot(ns, counts, linewidth=1.0, color="tab:blue")
+    ax_bitonic.plot(ns, counts, linewidth=1.6, color="#00786B")
     # Аннотация ступеньки при переходе n через степень двойки 2^K: K =
     # ceil(lg n) увеличивается на 1, размер сети m: 2^K -> 2^(K+1) (падинг
     # копиями максимума), число компараторов сети ×~2.35. Степень вычисляется
@@ -632,18 +800,31 @@ def plot_scaling(df: pd.DataFrame, out_dir: str = "results") -> list[str]:
     y_at_step = counts[ns.index(step_n)] if step_n in ns else max(counts)
     k_from = (step_n - 1).bit_length() - 1 if step_n else 10
     k_to = k_from + 1
+    # Текст аннотации — в ЗНАЧИМО НИЖЕ данных (доли диапазона Y): наезжать
+    # на кривую нельзя, поэтому выноска уводится в пустую нижнюю треть панели;
+    # белая подложка с zorder выше линии делает текст читаемым на сетке.
+    c_lo, c_hi = min(counts), max(counts)
     ax_bitonic.annotate(
         f"паддинг до степени двойки:\nm: 2^{k_from} → 2^{k_to}\n(скачок сравнений ×2.35)",
         xy=(step_n if step_n else 1025, y_at_step),
-        xytext=(915, max(counts) * 0.45),
-        fontsize=9,
-        arrowprops=dict(arrowstyle="->", color="black"),
+        xytext=(ns[0] + 5, c_lo - 0.62 * (c_hi - c_lo)),
+        fontsize=9.5,
+        va="bottom",
+        zorder=6,
+        bbox=dict(boxstyle="round,pad=0.35", facecolor="white",
+                  edgecolor="#999999", alpha=0.95),
+        arrowprops=dict(arrowstyle="->", color="black",
+                        connectionstyle="arc3,rad=-0.2"),
     )
     if step_n is not None:
         ax_bitonic.axvline(step_n, color="red", linestyle=":", linewidth=1, alpha=0.7)
-    ax_bitonic.set_title("Битонная сортировка на случайных входах", fontsize=11)
-    ax_bitonic.set_xlabel("Размер входа n")
-    ax_bitonic.set_ylabel("Сравнения")
+    # Явный диапазон Y: нижние 80% «пустого» места ниже данных — под текст
+    # аннотации (иначе аннотация уходит за пределы оси на подпись X).
+    ax_bitonic.set_ylim(c_lo - 0.8 * (c_hi - c_lo), c_hi * 1.02)
+    ax_bitonic.set_title("Битонная сортировка на случайных входах", fontsize=12.5)
+    ax_bitonic.set_xlabel("Размер входа n", fontsize=11.5)
+    ax_bitonic.set_ylabel("Сравнения", fontsize=11.5)
+    ax_bitonic.tick_params(labelsize=10.5)
     ax_bitonic.grid(True, alpha=0.3)
 
     merge_sort = get_algorithm("merge_sort")
@@ -652,25 +833,46 @@ def plot_scaling(df: pd.DataFrame, out_dir: str = "results") -> list[str]:
         measure(merge_sort, list(range(n)), "sorted_ascending", count_moves=False).comparisons
         for n in merge_sizes
     ]
-    ax_merge.plot(merge_sizes, merge_counts, linewidth=1.0, color="tab:green")
+    ax_merge.plot(merge_sizes, merge_counts, linewidth=1.6, color="#2CA02C")
     ax_merge.axvline(1025, color="red", linestyle=":", linewidth=1, alpha=0.7)
+    # Текст — в значимо НИЖЕ данных (доли диапазона Y, как и на панели bitonic):
+    # у merge_counts диапазон узкий (~8.9e3…9.5e3), текст уходит ниже min,
+    # белая подложка делает его читаемым на сетке.
+    m_lo, m_hi = min(merge_counts), max(merge_counts)
     ax_merge.annotate(
         "Дополнительное слияние\nпри n = 1025",
         xy=(1025, merge_counts[1025 - merge_sizes.start]),
-        xytext=(1003, 5600),
-        fontsize=9,
-        arrowprops=dict(arrowstyle="->", color="black"),
+        xytext=(merge_sizes.start + 2, m_lo - 0.62 * (m_hi - m_lo)),
+        fontsize=9.5,
+        va="bottom",
+        zorder=6,
+        bbox=dict(boxstyle="round,pad=0.35", facecolor="white",
+                  edgecolor="#999999", alpha=0.95),
+        arrowprops=dict(arrowstyle="->", color="black",
+                        connectionstyle="arc3,rad=-0.2"),
     )
-    ax_merge.set_title("Merge Sort на возрастающих входах", fontsize=11)
-    ax_merge.set_xlabel("Размер входа n")
-    ax_merge.set_ylabel("Сравнения")
+    # Явный диапазон Y: пустая зона снизу — под текст аннотации.
+    ax_merge.set_ylim(m_lo - 0.8 * (m_hi - m_lo), m_hi * 1.02)
+    ax_merge.set_title("Merge Sort на возрастающих входах", fontsize=12.5)
+    ax_merge.set_xlabel("Размер входа n", fontsize=11.5)
+    ax_merge.set_ylabel("Сравнения", fontsize=11.5)
+    ax_merge.tick_params(labelsize=10.5)
     ax_merge.grid(True, alpha=0.3)
-    fig.suptitle("Ступенчатое поведение алгоритмов", fontsize=13)
-    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    fig.suptitle("Ступенчатое поведение алгоритмов", fontsize=14)
+    # Ручная компоновка вместо tight_layout: аннотации с подложками не должны
+    # сдвигать панели (tight_layout на них жаловался «margins cannot be made
+    # large enough»).
+    fig.subplots_adjust(left=0.07, right=0.985, top=0.85, bottom=0.13, wspace=0.22)
     steps_path = os.path.join(out_dir, "steps.png")
     fig.savefig(steps_path, dpi=150)
     plt.close(fig)
     paths.append(steps_path)
+
+    # Отладочная печать: число линий после слияния по панелям log-log.
+    print(
+        "[plot_scaling] линий после слияния по панелям log-log: "
+        + ", ".join(f"{d}={c}" for d, c in zip(datasets, panel_line_counts))
+    )
 
     return paths
 
