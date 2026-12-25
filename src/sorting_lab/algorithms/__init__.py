@@ -20,6 +20,7 @@ from sorting_lab.algorithms.introsort import Introsort
 from sorting_lab.algorithms.merge_sort import MergeSort
 from sorting_lab.algorithms.pdqsort import Pdqsort
 from sorting_lab.algorithms.powersort import Powersort
+from sorting_lab.algorithms.powersort_4way import Powersort4Way
 from sorting_lab.algorithms.smoothsort import Smoothsort
 from sorting_lab.algorithms.splitsort import Splitsort
 from sorting_lab.algorithms.timsort import Timsort
@@ -33,6 +34,7 @@ register(Introsort())
 register(MergeSort())
 register(Pdqsort())
 register(Powersort())
+register(Powersort4Way())
 register(Smoothsort())
 register(Splitsort())
 register(Timsort())
@@ -45,6 +47,7 @@ __all__ = [
     "MergeSort",
     "Pdqsort",
     "Powersort",
+    "Powersort4Way",
     "Smoothsort",
     "Splitsort",
     "Timsort",

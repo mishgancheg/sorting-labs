@@ -96,6 +96,25 @@ THEORETICAL_BOUNDS: dict[str, dict] = {
         "in_place": False,
         "source": "papers/powersort/Multiway_Powersort-Cawley_Gelling-Nebel-Smith-Wild-2023.pdf",
     },
+    "powersort_4way": {
+        "worst_case": "<= n*lg n + O(n) (n*lg n при k=4; "
+        "Cawley Gelling–Nebel–Smith–Wild 2023, Theorem 3.3)",
+        "average_case": "границы для ЧИСЛА СРАВНЕНИЙ C нет: Theorem 3.3 при "
+        "b=4 оценивает ОБЪЁМ СЛИЯНИЙ M <= n*H/lg2(4) + 2n = n*H/2 + 2n, "
+        "где H — энтропия длин ПОДГОТОВЛЕННЫХ серий (после разворота и "
+        "удлинения до MIN_RUN_LEN=16), а M — сумма длин результатов всех "
+        "слияний; поиск серий и вставки в M не входят, но входят в C — "
+        "подставлять M в границу C нельзя",
+        # Численной планки C нет: граница теоремы 3.3 — для M, не для C,
+        # и H в ней берётся по ПОДГОТОВЛЕННЫМ сериям (после удлинения до
+        # MIN_RUN_LEN=16), а measures.run_entropy считается по естественным.
+        "adaptive_bound": None,
+        "adaptive_measure": None,
+        "space": "O(n) полный буфер слияния (до 4 серий за узел)",
+        "stable": True,
+        "in_place": False,
+        "source": "papers/powersort/Multiway_Powersort-Cawley_Gelling-Nebel-Smith-Wild-2023.pdf",
+    },
     "splitsort": {
         "worst_case": "<= 2.5*n*lg n + n/2 сравнений "
         "(Levcopoulos–Petersson 1991, Lemma 3)",
