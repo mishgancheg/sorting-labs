@@ -624,6 +624,76 @@ def _group_label(members: list[str]) -> str:
     return " = ".join(_SCALING_LABELS.get(a, a) for a in members)
 
 
+def _end_label(members: list[str]) -> str:
+    """Подпись у конца линии (direct labeling).
+
+    Слитые группы: если полная подпись длиннее 24 символов — сокращаем до
+    первого участника + «+N» («Powersort = TimSort +2»): подпись у правого
+    конца должна быть короткой, иначе вылезет за холст.
+    """
+    full = _group_label(members)
+    if len(full) > 24 and len(members) > 1:
+        return f"{_SCALING_LABELS.get(members[0], members[0])} +{len(members) - 1}"
+    return full
+
+
+def _spread_labels(values: list[float], gap: float) -> list[float]:
+    """Развести близкие по Y метки вертикально с минимальным зазором.
+
+    values — ЭКРАННЫЕ координаты (пиксели) якорей подписей; gap — минимальный
+    зазор между соседями. Алгоритм (как label_y в tools/nir_figures/scaling.py,
+    но в пикселях): сортируем по Y; итеративно выталкиваем нижнюю метку пары
+    ВНИЗ на gap, пока соседи не разойдутся; затем одним проходом возвращаем
+    кластер к исходному центру (иначе метки «уползали» бы вниз). ВАЖНО:
+    выталкиваем ВНИЗ, а не вверх — иначе верхняя метка кластера уезжала бы
+    за верх панели и цикл расширения ylim не сходилсья. Возвращает НОВЫЙ
+    список в исходном порядке. Разведение в пикселях, а не в декадах данных:
+    на log-log-панелях диапазон Y — десятки декад, и «зазор 0,07 декады»
+    был бы в пару пикселей (метки всё равно наехали бы друг на друга).
+    """
+    if len(values) < 2:
+        return list(values)
+    order = sorted(range(len(values)), key=lambda i: values[i])
+    ys = [values[i] for i in order]
+    for _ in range(8):
+        moved = False
+        for k in range(1, len(ys)):
+            if ys[k] - ys[k - 1] < gap:
+                ys[k - 1] = ys[k] - gap  # нижнюю метки пары — ВНИЗ
+                moved = True
+        if not moved:
+            break
+    orig = sorted(values)
+    shift = orig[len(orig) // 2] - ys[len(ys) // 2]
+    placed = [v + shift for v in ys]
+    result = [0.0] * len(values)
+    for i, v in zip(order, placed):
+        result[i] = v
+    return result
+
+
+def _check_labels_inside_axes(fig, axes, n_panels: int) -> None:
+    """Проверить, что прямые подписи у концов линий не вылезают за панель.
+
+    Колонка подписей живёт ВНУТРИ оси (правый край xlim = n_max · 1,6),
+    поэтому extents каждого текста сравнивается с bbox панели: подпись
+    не должна переполнять ни правый край оси, ни верх/низ/лево. Вылет —
+    это дефект компоновки (xlim/figsize), а не терпимая мелочь.
+    """
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    for ax in axes.flat[:n_panels]:
+        axbb = ax.get_window_extent(renderer=renderer)
+        for t in ax.texts:
+            bb = t.get_window_extent(renderer=renderer)
+            if (bb.x1 > axbb.x1 + 1 or bb.y1 > axbb.y1 + 1
+                    or bb.x0 < axbb.x0 - 1 or bb.y0 < axbb.y0 - 1):
+                raise RuntimeError(
+                    f"прямая подпись «{t.get_text()}» не влезает в панель "
+                    f"(text={bb}, panel={axbb}) — подгоните xlim/figsize"
+                )
+
+
 def plot_scaling(df: pd.DataFrame, out_dir: str = "results") -> list[str]:
     """Построить три figures масштабируемости из таблицы :func:`run_scaling`.
 
@@ -641,11 +711,16 @@ def plot_scaling(df: pd.DataFrame, out_dir: str = "results") -> list[str]:
 
     Идентичные ряды СЛИВАЮТСЯ в одну линию: для каждой панели Y-векторы
     алгоритмов сравниваются по всем размерам (относительная разность < 1e-9 —
-    совпадают), совпадающие рисуются одной линией с подписью «TimSort =
-    Powersort» (приём пакета tools/nir_figures). Фирменные цвета и разные
-    маркеры — по ТЗ научрука (_SCALING_STYLES). Легенда — ОДНА внешняя под
-    всеми панелями (fig.legend, loc='lower center'), записей ровно столько,
-    сколько РАЗЛИЧИВЫХ линий после слияния; легенды внутри панелей нет.
+    совпадают), совпадающие рисуются одной линией с подписью-группой (приём
+    пакета tools/nir_figures). Фирменные цвета и разные маркеры — по ТЗ
+    научрука (_SCALING_STYLES).
+
+    Атрибуция линий — ПРЯМЫЕ ПОДПИСИ у концов (direct labeling): у правого
+    конца каждой линии (n = max) стоит подпись алгоритма/группы цветом линии;
+    наложившиеся концы (кластеры q = 0,85–0,92) разводятся по вертикали в
+    log10(Y) с выносками — см. :func:`_draw_lines_with_end_labels`. Легенд
+    (ни fig.legend, ни осевых) на log-log/ratio нет: подписи у линий их
+    заменяют; референсы n·lg n и n² на log-log подписаны текстом у линий.
 
     Возвращает список путей к созданным PNG.
     """
@@ -657,6 +732,7 @@ def plot_scaling(df: pd.DataFrame, out_dir: str = "results") -> list[str]:
     os.makedirs(out_dir, exist_ok=True)
     paths: list[str] = []
 
+    # -- параметры прямых подписей у концов линий (direct labeling) ----------
     # n = 40 000 — точка расширения битонической сети (32 768 → 32 769):
     # на сводных log-log/ratio она выглядит как «выступ» и разрушает форму
     # степенных кривых. Этот сюжет разобран отдельно на steps.png (панель А,
@@ -665,10 +741,34 @@ def plot_scaling(df: pd.DataFrame, out_dir: str = "results") -> list[str]:
     if _SPIKE_N in set(df["n"]):
         df = df[df["n"] != _SPIKE_N].copy()
 
+    n_max = int(df["n"].max())
+    n_min = int(df["n"].min())
     datasets = list(dict.fromkeys(df["dataset"]))
 
-    def _draw_panel_lines(ax, lines, y_is_ratio: bool) -> None:
-        """Нарисовать слитые линии панели; вернуть ничего (легенда внешняя)."""
+    def _draw_lines_with_end_labels(ax, lines, label_x_data: float,
+                                    x_lo: float, x_hi: float) -> None:
+        """Нарисовать слитые линии и ПРЯМЫЕ подписи у их правых концов.
+
+        Алгоритм разведения наложений (подписи у n = max наедут друг на
+        друга в кластере q ≈ 0,85–0,92):
+        1) собрать (Y конца линии, метка, цвет);
+        2) отсортировать по Y;
+        3) развести вертикально с минимальным зазором: пол — 0,07 декады в
+           лог-координатах (по ТЗ), но не меньше ВЫСОТЫ ТЕКSTA (на log-log
+           диапазон Y — десятки декад, и 0,07 декады были бы в пару пикселей);
+        4) метку ставить ПРАВЕЕ последней точки (x = n_max · 1,05); длинные
+           подписи сжимаются в :func:`_end_label` («Powersort = TimSort +2»);
+        5) тонкая выноска (linewidth 0,6, цвет линии, alpha 0,6) — ТОЛЬКО
+           если метку сдвинули больше чем на зазор.
+        Колонка подписей живёт ВНУТРИ оси: xlim справа расширен до n_max ·
+        4,2 (замер extent'ами: самая длинная подпись «Adaptive Heapsort»
+        ≈ 116 px при ~255 px/декаду). Если разведённый кластер не влезает в
+        панель, ylim расширяется (в декадах) и разведение повторяется.
+        Позиционирование меток — РУЧНОЕ (px → данные через log10):
+        ax.transData.inverted() на log-осях не численно устойчив (даёт
+        inf/nan), поэтому обратное преобразование выполняется явно.
+        """
+        entries = []
         for members, ns_panel, ys in lines:
             style = _scaling_style(members[0])
             ax.plot(
@@ -682,94 +782,178 @@ def plot_scaling(df: pd.DataFrame, out_dir: str = "results") -> list[str]:
                 markeredgewidth=0.6,
                 alpha=0.95,
             )
+            entries.append([float(ys[-1]), _end_label(members), style["color"]])
+        if not entries:
+            return
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        ax.set_xlim(x_lo, x_hi)
+        fig = ax.get_figure()
+        # предварительный запас ylim: 0,1 декады за концы линий — под выноски
+        log_ys = [math.log10(max(v, 1e-12)) for v, _lbl, _c in entries]
+        lo, hi = ax.get_ylim()
+        lo_dec = math.log10(max(lo, 1e-12))
+        hi_dec = math.log10(hi)
+        lo_dec = min(lo_dec, min(log_ys) - 0.1)
+        hi_dec = max(hi_dec, max(log_ys) + 0.1)
+        ax.set_ylim(10 ** lo_dec, 10 ** hi_dec)
 
-    def _collect_legend(legend_handles: dict, lines) -> None:
-        """Добавить записи внешней легенды (дедупликация по подписи линии)."""
-        for members, _ns, _ys in lines:
-            label = _group_label(members)
-            if label not in legend_handles:
-                style = _scaling_style(members[0])
-                legend_handles[label] = plt.Line2D(
-                    [], [],
-                    color=style["color"],
-                    marker=style["marker"],
-                    linewidth=2.0,
-                    markersize=5.5,
-                    markeredgecolor="white",
-                    markeredgewidth=0.6,
+        texts = [
+            ax.text(label_x_data, y_val, label, color=color, fontsize=9.0,
+                    va="center", ha="left", zorder=5)
+            for y_val, label, color in entries
+        ]
+        # Разведение в ЭКРАННЫХ координатах: пол — 0,07 декады (ТЗ), но не
+        # меньше высоты текста. Если кластер не влез в панель — расширяем
+        # ylim (в декадах) и повторяем (до 3 проходов; обычно хватает одного).
+        placed: list[float] = []
+        gap_px = 0.0
+        ys_px: list[float] = []
+        for _attempt in range(3):
+            fig.canvas.draw()
+            renderer = fig.canvas.get_renderer()
+            heights = [t.get_window_extent(renderer).height for t in texts]
+            ys_px = [ax.transData.transform((label_x_data, v))[1]
+                     for v, _lbl, _c in entries]
+            axbb = ax.get_window_extent(renderer)
+            px_per_dec = (axbb.y1 - axbb.y0) / (hi_dec - lo_dec)
+            gap_px = max(0.07 * px_per_dec, max(heights) * 1.15)
+            placed = _spread_labels(ys_px, gap_px)
+            need_lo = min(placed) - max(heights) / 2 - 3
+            need_hi = max(placed) + max(heights) / 2 + 3
+            if need_lo >= axbb.y0 and need_hi <= axbb.y1:
+                break
+            # расширение ylim: снизу нужно (need_lo ниже низа панели), сверху
+            # — (need_hi выше верха). Ось растёт В ДЕКАДАХ; защита от
+            # overflow — ограничение new_dec рамкой ±300.
+            dec_lo = max(0.0, (axbb.y0 - need_lo) / px_per_dec)
+            dec_hi = max(0.0, (need_hi - axbb.y1) / px_per_dec)
+            new_lo = lo_dec - dec_lo
+            new_hi = hi_dec + dec_hi
+            if new_lo > -300 and new_hi < 300:
+                lo_dec, hi_dec = new_lo, new_hi
+                ax.set_ylim(10 ** lo_dec, 10 ** hi_dec)
+            else:
+                break
+        # Финальные позиции меток + выноски. Позиционирование РУЧНОЕ:
+        # px → данные через log10 (инвертированный трансформ matplotlib
+        # на log-осях неустойчив численно).
+        y_lo_px = ax.transData.transform((label_x_data, 10 ** lo_dec))[1]
+        y_hi_px = ax.transData.transform((label_x_data, 10 ** hi_dec))[1]
+        px_per_dec_y = (y_hi_px - y_lo_px) / (hi_dec - lo_dec)
+        for (y_val, label, color), t, y_orig, y_final in zip(
+                entries, texts, ys_px, placed):
+            y_dec = lo_dec + (y_final - y_lo_px) / px_per_dec_y
+            y_data = 10 ** y_dec
+            t.set_position((label_x_data, y_data))
+            if abs(y_final - y_orig) > gap_px:
+                ax.plot(
+                    [n_max, label_x_data],
+                    [y_val, y_data],
+                    color=color,
+                    linewidth=0.6,
+                    alpha=0.6,
+                    zorder=1,
                 )
 
-    # -- 1. scaling_loglog.png: log-log, Y = comparisons ---------------------
+    def _add_reference_labels(ax, n_lo: int, n_hi: int) -> None:
+        """Референсы n·lg n и n²: кривые + серый текст прямо у концов.
+
+        Текст стоит справа от последней точки кривой (x = n_max · 1,05), по
+        вертикали — у значения референса в n_max; запись в легенду не идёт
+        (легенды на log-log/ratio нет). y n² может лежать ВЫШЕ диапазона
+        панели (n² = 4,1·10⁹ при данных до 4,5·10⁶) — тогда текст не
+        ставится: кривая n² и так видна, а подпись у верхнего края панели
+        была бы обрезана (проверка вхождения ловит такой вылет).
+        """
+        n_ref = pd.Series([n_lo, n_hi])
+        ax.plot(n_ref, n_ref * _lg_series(n_ref), linestyle="--", color="gray",
+                linewidth=1.2, zorder=0)
+        ax.plot(n_ref, n_ref**2, linestyle="--", color="gray", linewidth=1.2,
+                alpha=0.6, zorder=0)
+        lo, hi = ax.get_ylim()
+        q_hi = n_hi * math.log2(max(2.0, n_hi))
+        if lo <= q_hi <= hi:
+            ax.text(n_hi * 1.05, q_hi, "n·lg n", color="gray", fontsize=8.5,
+                    va="center", ha="left")
+        y_sq = float(n_hi) ** 2
+        if lo <= y_sq <= hi:
+            ax.text(n_hi * 1.05, y_sq, "n²", color="gray", fontsize=8.5,
+                    va="center", ha="left")
+        else:
+            # n² уходит ВВЕРХ панели (4,1·10⁹ при данных до ~10⁷): подпись
+            # ставим там, где кривая ещё видна — у верхнего края, справа
+            # от точки выхода x = sqrt(ylim_hi).
+            x_vis = math.sqrt(hi)
+            if n_lo <= x_vis <= n_hi:
+                ax.text(x_vis * 1.03, hi * 0.985, "n²", color="gray",
+                        fontsize=8.5, va="top", ha="left")
+
     ncols = min(3, max(1, len(datasets)))
     nrows = max(1, math.ceil(len(datasets) / ncols))
-    fig, axes = plt.subplots(nrows, ncols, figsize=(5.4 * ncols, 4.2 * nrows), squeeze=False)
-    legend_handles: dict[str, object] = {}
-    panel_line_counts: list[int] = []
+    # Панели шире прежних 5,4 дюйма (7,0) — под КОЛОНКУ ПРЯМЫХ ПОДПИСЕЙ у
+    # концов линий. Колонка живёт ВНУТРИ оси: xlim справа расширен до
+    # n_max · 4,2 (замер extent'ами: самая длинная подпись «Adaptive
+    # Heapsort» ≈ 116 px при ~255 px/декаду). Подпись ставится у
+    # x = n_max · 1,05 — чуть правее последней точки; длинные подписи
+    # сжимаются в :func:`_end_label` («Powersort = TimSort +2»), а
+    # проверка вхождения (_check_labels_inside_axes) ловит любой вылет за
+    # панель. Место под внешнюю легенду снизу больше не нужно (легенды
+    # удалены).
+    panel_w = 7.0
+    panel_h = 4.2
+    fig, axes = plt.subplots(
+        nrows, ncols, figsize=(panel_w * ncols, panel_h * nrows), squeeze=False
+    )
+    # -- 1. scaling_loglog.png: log-log, Y = comparisons ---------------------
     for ax, dataset_name in zip(axes.flat, datasets):
         sub = df[df["dataset"] == dataset_name]
         lines = _merge_identical_rows(sub, "comparisons")
-        panel_line_counts.append(len(lines))
-        _draw_panel_lines(ax, lines, y_is_ratio=False)
-        _collect_legend(legend_handles, lines)
+        _draw_lines_with_end_labels(
+            ax, lines, n_max * 1.05, n_min / 1.15, n_max * 4.2
+        )
         # Референсные степенные законы в log-log-осях: n·lg n — прямая с
         # наклоном ~1 (кривая проведена точно по формуле), n² — наклон 2.
-        n_min = int(df["n"].min())
-        n_max = int(df["n"].max())
-        n_ref = pd.Series([n_min, n_max])
-        ax.plot(n_ref, n_ref * _lg_series(n_ref), linestyle="--", color="gray", linewidth=1.2)
-        ax.plot(n_ref, n_ref**2, linestyle="--", color="gray", linewidth=1.2, alpha=0.6)
+        _add_reference_labels(ax, n_min, n_max)
         ax.set_title(f"Вход: {dataset_name}", fontsize=12.5)
         ax.set_xlabel("Размер входа n (лог)", fontsize=11.5)
         ax.set_ylabel("Сравнения (лог)", fontsize=11.5)
         ax.tick_params(labelsize=10.5)
-        ax.set_xscale("log")
-        ax.set_yscale("log")
         ax.grid(True, which="both", alpha=0.3)
     for ax in axes.flat[len(datasets):]:
         ax.set_visible(False)
-    # Легенда референсов — к общей внешней легенде.
-    legend_handles["n·lg n (референс)"] = plt.Line2D(
-        [], [], linestyle="--", color="gray", linewidth=1.2
-    )
-    legend_handles["n² (референс)"] = plt.Line2D(
-        [], [], linestyle="--", color="gray", linewidth=1.2, alpha=0.6
-    )
     fig.suptitle(
         "Масштабируемость: сравнения в log-log-осях (наклон = степень закона)",
         fontsize=14,
         y=0.985,
     )
-    # Место снизу — под ВНЕШНЮЮ общую легенду (в панелях легенды нет).
-    fig.subplots_adjust(left=0.06, right=0.985, top=0.88, bottom=0.16,
-                        wspace=0.24, hspace=0.36)
-    handles = list(legend_handles.values())
-    labels = list(legend_handles.keys())
-    if handles:
-        fig.legend(
-            handles, labels,
-            loc="lower center", ncol=5, fontsize=9.5, frameon=False,
-            handlelength=2.4, columnspacing=1.6, handletextpad=0.8,
-            bbox_to_anchor=(0.5, 0.015),
-        )
+    # Легенды нет: линии атрибутированы прямыми подписями у концов.
+    fig.subplots_adjust(left=0.05, right=0.99, top=0.88, bottom=0.09,
+                        wspace=0.28, hspace=0.34)
     loglog_path = os.path.join(out_dir, "scaling_loglog.png")
+    # Проверка вхождения (до savefig): extents каждой прямой подписи не
+    # выходит за правый край оси панели (fig-холст больше панели — колонка
+    # подписей внутри оси, за панелью текста быть не должно).
+    fig.canvas.draw()
+    _check_labels_inside_axes(fig, axes, len(datasets))
     fig.savefig(loglog_path, dpi=150)
     plt.close(fig)
     paths.append(loglog_path)
 
     # -- 2. scaling_ratio.png: Y = comparisons / (n·lg n), X = n (лог) -------
-    fig, axes = plt.subplots(nrows, ncols, figsize=(5.4 * ncols, 4.2 * nrows), squeeze=False)
-    legend_handles = {}
+    fig, axes = plt.subplots(
+        nrows, ncols, figsize=(panel_w * ncols, panel_h * nrows), squeeze=False
+    )
     for ax, dataset_name in zip(axes.flat, datasets):
         sub = df[(df["dataset"] == dataset_name)]
         lines = _merge_identical_rows(sub, "comparisons_per_nlogn")
-        _draw_panel_lines(ax, lines, y_is_ratio=True)
-        _collect_legend(legend_handles, lines)
+        _draw_lines_with_end_labels(
+            ax, lines, n_max * 1.05, n_min / 1.15, n_max * 4.2
+        )
         ax.set_title(f"Вход: {dataset_name}", fontsize=12.5)
         ax.set_xlabel("Размер входа n (лог)", fontsize=11.5)
         ax.set_ylabel("comparisons / (n·lg n)", fontsize=11.5)
         ax.tick_params(labelsize=10.5)
-        ax.set_xscale("log")
-        ax.set_yscale("log")
         ax.grid(True, alpha=0.3)
     for ax in axes.flat[len(datasets):]:
         ax.set_visible(False)
@@ -778,18 +962,13 @@ def plot_scaling(df: pd.DataFrame, out_dir: str = "results") -> list[str]:
         fontsize=14,
         y=0.985,
     )
-    fig.subplots_adjust(left=0.06, right=0.985, top=0.88, bottom=0.16,
-                        wspace=0.24, hspace=0.36)
-    handles = list(legend_handles.values())
-    labels = list(legend_handles.keys())
-    if handles:
-        fig.legend(
-            handles, labels,
-            loc="lower center", ncol=5, fontsize=9.5, frameon=False,
-            handlelength=2.4, columnspacing=1.6, handletextpad=0.8,
-            bbox_to_anchor=(0.5, 0.015),
-        )
+    # Легенды нет: прямые подписи у концов заменяют.
+    fig.subplots_adjust(left=0.05, right=0.99, top=0.88, bottom=0.09,
+                        wspace=0.28, hspace=0.34)
     ratio_path = os.path.join(out_dir, "scaling_ratio.png")
+    # Проверка вхождения (до savefig) — как на log-log.
+    fig.canvas.draw()
+    _check_labels_inside_axes(fig, axes, len(datasets))
     fig.savefig(ratio_path, dpi=150)
     plt.close(fig)
     paths.append(ratio_path)
@@ -875,12 +1054,6 @@ def plot_scaling(df: pd.DataFrame, out_dir: str = "results") -> list[str]:
     fig.savefig(steps_path, dpi=150)
     plt.close(fig)
     paths.append(steps_path)
-
-    # Отладочная печать: число линий после слияния по панелям log-log.
-    print(
-        "[plot_scaling] линий после слияния по панелям log-log: "
-        + ", ".join(f"{d}={c}" for d, c in zip(datasets, panel_line_counts))
-    )
 
     return paths
 
