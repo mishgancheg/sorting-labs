@@ -1,0 +1,33 @@
+{
+  "python": "3.12.0",
+  "platform": "macOS-26.2-arm64-arm-64bit",
+  "scaling_sha256": "62d48e0db003b21eaf2eb9597a037326e116c082e41c7bee34a3023d6857a8dc",
+  "full": false,
+  "modules": {
+    "src/sorting_lab/__init__.py": "f6e101a79684d3a635195dd41f19489fc3f2f82709f4795305505b592d9c90f5",
+    "src/sorting_lab/algorithms/__init__.py": "c4e58baa6818788c44fa1afb99c9ecdda3533931a78da183f3b4179e3e72b411",
+    "src/sorting_lab/algorithms/adaptive_heapsort.py": "ecdeea0dcde53e5f57e53021c007c9c39f04a835e23205c547f23a28838c47cf",
+    "src/sorting_lab/algorithms/bitonic_sort.py": "91a4471d472bac6de1f34ed909027535ef8c1a288e0ae0784c3267b3d0f52f78",
+    "src/sorting_lab/algorithms/heapsort.py": "ddd5e0c7e47cfd44ed8115e4e1f169c2859a91ccaf657f17b87e7ab6433ba328",
+    "src/sorting_lab/algorithms/introsort.py": "87adf5dc2fff35a4a4681c7a1ae46fba2883a23db89952790ab57d0dbd3e645b",
+    "src/sorting_lab/algorithms/merge_sort.py": "6a9cbe85b5e18a46052e649253b711a48d4d61935168b650d8dd94510abff913",
+    "src/sorting_lab/algorithms/pdqsort.py": "8782a2b5689ebf62ce2f7d0576cb5ea239f6b8b2aad8d9d40fbdceff5d79c903",
+    "src/sorting_lab/algorithms/powersort.py": "fc10a8f5c21faaddf0c16d7d477baf44c69f6bf437c138a3d51612379f74d259",
+    "src/sorting_lab/algorithms/smoothsort.py": "f6451a1197a4f82bec392e39a685a6fdf1545128498b54207aeee9dfa6738d80",
+    "src/sorting_lab/algorithms/splitsort.py": "240c7980e50d7272e6e537908da7a3fb17614c7d106f6a88ad0f008fc115225e",
+    "src/sorting_lab/algorithms/timsort.py": "3334e672e48bb8b682390d634dac707fb2dba90ba5db27ef852852e3c424f72c",
+    "src/sorting_lab/base.py": "7eda8b568f2d0da544f63360f708df82aebf3d29eb2b41a513908cfbe7aa84f5",
+    "src/sorting_lab/bench/__init__.py": "580ff96e012e44dfd377371743f534eeebbb8afcdee8c53d58e986921120f17b",
+    "src/sorting_lab/bench/comparison.py": "b705a12aca9f013f023991a668ad9b5cb3c2a481327b52404f974d30431df792",
+    "src/sorting_lab/bench/experiment.py": "bebdef9206593e32d99f4df432e2807ca8f9dec556a19752f9f84582a68b0858",
+    "src/sorting_lab/bench/gpu_bench.py": "4bd49287c4605a7b100c82c762d68e4d61d9f069955572abce3e705363fdd96e",
+    "src/sorting_lab/bench/metrics.py": "87144fd9a7126e7aaa0ba28a489131e0f4a96271d6e55f0e8dd96075a9bf17ca",
+    "src/sorting_lab/bench/plots.py": "3f6e7ccdf202b43d37651b27ee6243b24100e7ab4780f056245a4526a97740a2",
+    "src/sorting_lab/bench/theory.py": "3e7235c9fa4e9800d8994d9cef1de618a0886c804838e426a66320a286aa79a1",
+    "src/sorting_lab/datasets/__init__.py": "2be4d5180e27c83bad4d9db0129dc76e36564fe7709b579311c7834f817f56bd",
+    "src/sorting_lab/datasets/edge_cases.py": "4760c145898736e31a49cead982227f700c73cde791e5fa14263f1f095ee53b6",
+    "src/sorting_lab/datasets/generators.py": "5653fccb4da04e395e38e035b06fa106fdfd6b8310a971b2946bfc79aaff19a3",
+    "src/sorting_lab/datasets/measures.py": "a88d3b2509ea89218287b9097fd71e2e23abe5ae2e5c61d1038a2c5817d36e78",
+    "src/sorting_lab/registry.py": "1daa34712ca984175dee91b51745c68b1e5b81377596b60108fb1bd1ccec8bb4"
+  }
+}

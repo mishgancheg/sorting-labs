@@ -1,0 +1,9 @@
+dataset,method,column,mean_C,samples,mean_M
+random_uniform,"Powersort, 2",C2,93684.36666666667,30,71808.0
+random_uniform,"Powersort, до 4",C4,96333.9,30,45120.0
+random_uniform,TimSort,timsort,93030.46666666666,30,
+random_uniform,Pdqsort,pdqsort,120019.7,30,
+runs_geometric,"Powersort, 2",C2,66398.86666666667,30,62108.7
+runs_geometric,"Powersort, до 4",C4,67569.76666666666,30,35359.3
+runs_geometric,TimSort,timsort,81501.56666666667,30,
+runs_geometric,Pdqsort,pdqsort,124892.6,30,
