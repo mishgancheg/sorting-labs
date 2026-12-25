@@ -657,6 +657,14 @@ def plot_scaling(df: pd.DataFrame, out_dir: str = "results") -> list[str]:
     os.makedirs(out_dir, exist_ok=True)
     paths: list[str] = []
 
+    # n = 40 000 — точка расширения битонической сети (32 768 → 32 769):
+    # на сводных log-log/ratio она выглядит как «выступ» и разрушает форму
+    # степенных кривых. Этот сюжет разобран отдельно на steps.png (панель А,
+    # формула + замеры 32 768/32 769), поэтому на сводках точка исключается.
+    _SPIKE_N = 40000
+    if _SPIKE_N in set(df["n"]):
+        df = df[df["n"] != _SPIKE_N].copy()
+
     datasets = list(dict.fromkeys(df["dataset"]))
 
     def _draw_panel_lines(ax, lines, y_is_ratio: bool) -> None:
